@@ -1,0 +1,62 @@
+-- loader.script
+-- Bootstrap scene manager. Swaps between the lobby and game collections using
+-- collection proxies (the Defold equivalent of Godot's change_scene).
+
+local PROXY = {
+    lobby = "#lobbyproxy",
+    game  = "#gameproxy",
+}
+
+local function load(self, target)
+    self.loading = target
+    msg.post(PROXY[target], "async_load")
+end
+
+local function go_to(self, target)
+    if self.current == target then return end
+    self.pending = target
+    if self.current then
+        -- Important: When unloading a scene, we should also release its input focus
+        msg.post(PROXY[self.current], "release_input_focus")
+        msg.post(PROXY[self.current], "disable")
+        msg.post(PROXY[self.current], "unload")
+        -- continues on proxy_unloaded
+    else
+        load(self, target)
+    end
+end
+
+function init(self)
+    -- The loader itself needs to acquire input focus first so it can pass it down
+    msg.post(".", "acquire_input_focus")
+    self.current = nil
+    self.pending = nil
+    self.loading = nil
+    go_to(self, "lobby")
+end
+
+function on_message(self, message_id, message, sender)
+    if message_id == hash("goto_game") then
+        go_to(self, "game")
+
+    elseif message_id == hash("goto_lobby") then
+        go_to(self, "lobby")
+
+    elseif message_id == hash("proxy_loaded") then
+        -- sender is the proxy that just finished loading
+        msg.post(sender, "enable")
+        
+        -- THIS WAS THE MISSING LINE:
+        msg.post(sender, "acquire_input_focus") 
+        
+        self.current = self.loading
+        self.loading = nil
+        self.pending = nil
+
+    elseif message_id == hash("proxy_unloaded") then
+        self.current = nil
+        if self.pending then
+            load(self, self.pending)
+        end
+    end
+end

@@ -1,0 +1,30 @@
+{
+  :bundle {
+    :android {
+      :architectures #{
+        "arm64-android"
+        "armv7-android"
+      }
+      :build_report false
+      :bundle_format #{
+        "aab"
+      }
+      :contentless false
+      :install false
+      :key-pass "/Users/mubarakruganda/Downloads/whot-defold 3/keystore.name.txt"
+      :keystore "/Users/mubarakruganda/Downloads/whot-defold 3/upload-keystore.jks"
+      :keystore-pass "/Users/mubarakruganda/Downloads/whot-defold 3/keystore.pass.txt"
+      :launch false
+      :liveupdate false
+      :texture_compression "enabled"
+      :variant "release"
+      :with_symbols true
+    }
+    :last-bundle-command :project.bundle-android
+    :output-directory "/Users/mubarakruganda/Downloads/whot-defold 3/bundles/android_release/Whot"
+  }
+  :code {
+    :breakpoints [
+    ]
+  }
+}

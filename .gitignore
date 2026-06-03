@@ -1,0 +1,5 @@
+/build
+/bundles
+.internal
+bob.jar
+/bob.jar

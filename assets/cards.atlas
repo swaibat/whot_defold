@@ -1,0 +1,156 @@
+images {
+  image: "/assets/images/cards/10C.png"
+}
+images {
+  image: "/assets/images/cards/10S.png"
+}
+images {
+  image: "/assets/images/cards/10T.png"
+}
+images {
+  image: "/assets/images/cards/10X.png"
+}
+images {
+  image: "/assets/images/cards/11C.png"
+}
+images {
+  image: "/assets/images/cards/11S.png"
+}
+images {
+  image: "/assets/images/cards/11T.png"
+}
+images {
+  image: "/assets/images/cards/11X.png"
+}
+images {
+  image: "/assets/images/cards/12C.png"
+}
+images {
+  image: "/assets/images/cards/12T.png"
+}
+images {
+  image: "/assets/images/cards/13C.png"
+}
+images {
+  image: "/assets/images/cards/13S.png"
+}
+images {
+  image: "/assets/images/cards/13T.png"
+}
+images {
+  image: "/assets/images/cards/13X.png"
+}
+images {
+  image: "/assets/images/cards/14C.png"
+}
+images {
+  image: "/assets/images/cards/14S.png"
+}
+images {
+  image: "/assets/images/cards/14T.png"
+}
+images {
+  image: "/assets/images/cards/14X.png"
+}
+images {
+  image: "/assets/images/cards/1C.png"
+}
+images {
+  image: "/assets/images/cards/1R.png"
+}
+images {
+  image: "/assets/images/cards/1S.png"
+}
+images {
+  image: "/assets/images/cards/1T.png"
+}
+images {
+  image: "/assets/images/cards/1X.png"
+}
+images {
+  image: "/assets/images/cards/20W.png"
+}
+images {
+  image: "/assets/images/cards/2C.png"
+}
+images {
+  image: "/assets/images/cards/2R.png"
+}
+images {
+  image: "/assets/images/cards/2S.png"
+}
+images {
+  image: "/assets/images/cards/2T.png"
+}
+images {
+  image: "/assets/images/cards/2X.png"
+}
+images {
+  image: "/assets/images/cards/3C.png"
+}
+images {
+  image: "/assets/images/cards/3R.png"
+}
+images {
+  image: "/assets/images/cards/3S.png"
+}
+images {
+  image: "/assets/images/cards/3T.png"
+}
+images {
+  image: "/assets/images/cards/3X.png"
+}
+images {
+  image: "/assets/images/cards/4C.png"
+}
+images {
+  image: "/assets/images/cards/4R.png"
+}
+images {
+  image: "/assets/images/cards/4T.png"
+}
+images {
+  image: "/assets/images/cards/5C.png"
+}
+images {
+  image: "/assets/images/cards/5R.png"
+}
+images {
+  image: "/assets/images/cards/5S.png"
+}
+images {
+  image: "/assets/images/cards/5T.png"
+}
+images {
+  image: "/assets/images/cards/5X.png"
+}
+images {
+  image: "/assets/images/cards/7C.png"
+}
+images {
+  image: "/assets/images/cards/7R.png"
+}
+images {
+  image: "/assets/images/cards/7S.png"
+}
+images {
+  image: "/assets/images/cards/7T.png"
+}
+images {
+  image: "/assets/images/cards/7X.png"
+}
+images {
+  image: "/assets/images/cards/8C.png"
+}
+images {
+  image: "/assets/images/cards/8R.png"
+}
+images {
+  image: "/assets/images/cards/8T.png"
+}
+images {
+  image: "/assets/images/cards/BACK_DEFAULT.png"
+}
+margin: 0
+extrude_borders: 2
+inner_padding: 0

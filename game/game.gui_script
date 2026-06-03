@@ -1,0 +1,462 @@
+-- Professional Layout matched to Godot specifications with Dynamic Edge Anchoring.
+-- Includes Advanced Circular Shape Selector UI (Left-aligned).
+-- Sound for shape requests is now owned by game.script; preview now cancels any
+-- in-flight close animation so the AI's chosen shape stays visible.
+
+local GAME = "/game#game"
+local C_BTN_BG         = vmath.vector4(0, 0, 0, 0.25)
+local C_BTN_BORDER     = vmath.vector4(0.29, 0.33, 0.39, 0.6)
+local C_BTN_INNER      = vmath.vector4(0.22, 0.25, 0.32, 0.5)
+local C_SKIP_TEXT      = vmath.vector4(0.9, 0.9, 0.92, 1.0)
+local C_DIM            = vmath.vector4(0.00, 0.00, 0.00, 0.66)
+local C_PANEL          = vmath.vector4(0.10, 0.10, 0.10, 0.95)
+local C_PANEL_BORDER   = vmath.vector4(0.30, 0.30, 0.30, 1.0)
+local C_TEXT           = vmath.vector4(0.95, 0.97, 0.95, 1.0)
+
+local C_WIN            = vmath.vector4(0.29, 0.87, 0.50, 1.0)
+local C_LOSE           = vmath.vector4(0.97, 0.44, 0.44, 1.0)
+local C_SCORE_LBL      = vmath.vector4(0.61, 0.64, 0.68, 1.0)
+local C_WHITE          = vmath.vector4(1.0, 1.0, 1.0, 1.0)
+
+local C_TURN_P_BG      = vmath.vector4(0.1, 0.7, 0.1, 0.85)
+local C_TURN_P_BORDER  = vmath.vector4(0.2, 0.9, 0.2, 1.0)
+local C_TURN_AI_BG     = vmath.vector4(0.2, 0.2, 0.2, 0.8)
+local C_TURN_AI_BORDER = vmath.vector4(0.3, 0.3, 0.3, 1.0)
+local C_TURN_AI_TEXT   = vmath.vector4(0.8, 0.8, 0.8, 1.0)
+
+local SHAPE_WORD = { C = "Circles", T = "Triangles", S = "Squares", X = "Crosses", R = "Stars", W = "Whot" }
+local SHAPE_ORDER = { "C", "T", "S", "X", "R" }
+
+-- Mapping for Godot's texture names
+local SHAPE_IMG = { C = "circle", T = "triangle", S = "square", X = "cross", R = "star" }
+
+local function box(pos, size, color, pivot)
+    local n = gui.new_box_node(pos, size)
+    gui.set_color(n, color)
+    if pivot then gui.set_pivot(n, pivot) end
+    return n
+end
+
+local function label(pos, text, size, color, align)
+    local n = gui.new_text_node(pos, text)
+    gui.set_font(n, "default")
+    gui.set_scale(n, vmath.vector3(size / 24, size / 24, 1.0))
+    gui.set_color(n, color or C_TEXT)
+    gui.set_pivot(n, align or gui.PIVOT_CENTER)
+    return n
+end
+
+local function button(pos, size, text, bgcolor, pivot)
+    local bg = box(pos, size, bgcolor or C_PANEL, pivot)
+    local t = label(vmath.vector3(0, 0, 0), text, 18, C_TEXT, gui.PIVOT_CENTER)
+
+    if pivot == gui.PIVOT_NE then
+        gui.set_position(t, vmath.vector3(-size.x / 2, -size.y / 2, 0))
+    elseif pivot == gui.PIVOT_NW then
+        gui.set_position(t, vmath.vector3(size.x / 2, -size.y / 2, 0))
+    end
+
+    gui.set_parent(t, bg)
+    return { bg = bg, txt = t }
+end
+
+local function build_history(self)
+    self.hist_root = box(vmath.vector3(20, 700, 0), vmath.vector3(0, 0, 0), vmath.vector4(0, 0, 0, 0), gui.PIVOT_NW)
+    gui.set_xanchor(self.hist_root, gui.ANCHOR_LEFT)
+    gui.set_yanchor(self.hist_root, gui.ANCHOR_TOP)
+
+    self.hist_lines = {}
+    self.hist_buf = {}
+    for i = 1, 8 do
+        local n = label(vmath.vector3(0, -(i - 1) * 22, 0), "", 14, C_TEXT, gui.PIVOT_W)
+        gui.set_shadow(n, vmath.vector4(0, 0, 0, 0.8))
+        gui.set_parent(n, self.hist_root)
+        self.hist_lines[i] = n
+    end
+end
+
+local function refresh_history(self)
+    local start = math.max(1, #self.hist_buf - 7)
+    local row = 1
+    for i = start, #self.hist_buf do
+        local node = self.hist_lines[row]
+
+        -- Safely truncate text to prevent string length crashes
+        local hist_text = tostring(self.hist_buf[i] or "")
+        if string.len(hist_text) > 25 then
+            hist_text = string.sub(hist_text, 1, 22) .. "..."
+        end
+
+        gui.set_text(node, "• " .. hist_text)
+        local age_idx = (#self.hist_buf - i)
+        local alpha = math.max(0.1, 1.0 - (age_idx / 8.0))
+        local c = gui.get_color(node)
+        c.w = alpha
+        gui.set_color(node, c)
+        row = row + 1
+    end
+    for r = row, 8 do gui.set_text(self.hist_lines[r], "") end
+end
+
+local function build_badges(self)
+    self.shape_box = box(vmath.vector3(20, 70, 0), vmath.vector3(160, 40, 0), C_PANEL, gui.PIVOT_SW)
+    gui.set_xanchor(self.shape_box, gui.ANCHOR_LEFT)
+    gui.set_yanchor(self.shape_box, gui.ANCHOR_BOTTOM)
+    self.shape_txt = label(vmath.vector3(80, 20, 0), "", 15, C_TEXT, gui.PIVOT_CENTER)
+    gui.set_parent(self.shape_txt, self.shape_box)
+    gui.set_enabled(self.shape_box, false)
+
+    self.turn_bg = box(vmath.vector3(20, 20, 0), vmath.vector3(160, 40, 0), C_TURN_P_BG, gui.PIVOT_SW)
+    gui.set_xanchor(self.turn_bg, gui.ANCHOR_LEFT)
+    gui.set_yanchor(self.turn_bg, gui.ANCHOR_BOTTOM)
+    self.turn_txt = label(vmath.vector3(80, 20, 0), "YOUR TURN", 16, C_WHITE, gui.PIVOT_CENTER)
+    gui.set_parent(self.turn_txt, self.turn_bg)
+end
+
+local function build_skip(self)
+    self.skip = box(vmath.vector3(640, 360, 0), vmath.vector3(700, 360, 0), C_BTN_BG, gui.PIVOT_CENTER)
+    gui.set_adjust_mode(self.skip, gui.ADJUST_FIT)
+
+    local skip_lbl = label(vmath.vector3(330, -160, 0), "TAP TO SKIP >>", 14, C_SKIP_TEXT, gui.PIVOT_SE)
+    gui.set_shadow(skip_lbl, vmath.vector4(0, 0, 0, 0.8))
+    gui.set_parent(skip_lbl, self.skip)
+    gui.set_enabled(self.skip, false)
+end
+
+local function build_exit(self)
+    self.exit = button(vmath.vector3(1260, 700, 0), vmath.vector3(80, 80, 0), "EXIT", vmath.vector4(0.8, 0.2, 0.2, 1.0), gui.PIVOT_NE)
+    gui.set_xanchor(self.exit.bg, gui.ANCHOR_RIGHT)
+    gui.set_yanchor(self.exit.bg, gui.ANCHOR_TOP)
+
+    self.exit_overlay = box(vmath.vector3(1260, 600, 0), vmath.vector3(200, 120, 0), C_PANEL, gui.PIVOT_NE)
+    gui.set_xanchor(self.exit_overlay, gui.ANCHOR_RIGHT)
+    gui.set_yanchor(self.exit_overlay, gui.ANCHOR_TOP)
+
+    local title = label(vmath.vector3(-100, -20, 0), "Exit Game?", 16, C_TEXT, gui.PIVOT_CENTER)
+    gui.set_parent(title, self.exit_overlay)
+
+    local function internal_btn(pos, text)
+        local bg = box(pos, vmath.vector3(80, 40, 0), C_PANEL_BORDER, gui.PIVOT_CENTER)
+        local l = label(vmath.vector3(0,0,0), text, 18, C_TEXT, gui.PIVOT_CENTER)
+        gui.set_parent(l, bg)
+        return bg
+    end
+
+    self.exit_yes = internal_btn(vmath.vector3(-140, -80, 0), "Yes")
+    self.exit_no  = internal_btn(vmath.vector3(-60, -80, 0), "No")
+    gui.set_parent(self.exit_yes, self.exit_overlay)
+    gui.set_parent(self.exit_no, self.exit_overlay)
+
+    gui.set_enabled(self.exit_overlay, false)
+end
+
+local function setup_centered_overlay(overlay, panel, panel_offset)
+    gui.set_pivot(overlay, gui.PIVOT_CENTER)
+    gui.set_position(overlay, vmath.vector3(640, 360, 0))
+    gui.set_adjust_mode(overlay, gui.ADJUST_STRETCH)
+    gui.set_size(overlay, vmath.vector3(2560, 1440, 0))
+
+    if panel then
+        gui.set_pivot(panel, gui.PIVOT_CENTER)
+        gui.set_position(panel, panel_offset or vmath.vector3(0, 0, 0))
+        gui.set_adjust_mode(panel, gui.ADJUST_FIT)
+    end
+end
+
+-- ==========================================
+-- PRO CIRCULAR SHAPE SELECTOR
+-- ==========================================
+local function build_shape_select(self)
+    local SS_SIZE = 280
+    local SS_BTN_SIZE = 88
+    local SS_RADIUS = (SS_SIZE / 2) - (SS_BTN_SIZE / 2) - 15
+
+    self.ss_overlay = box(vmath.vector3(640, 360, 0), vmath.vector3(2560, 1440, 0), vmath.vector4(0, 0, 0, 0.66))
+
+    local left_offset = vmath.vector3(-300, 0, 0)
+
+    self.ss_panel = box(vmath.vector3(0, 0, 0), vmath.vector3(SS_SIZE, SS_SIZE, 0), vmath.vector4(0.14, 0.15, 0.18, 1.0))
+    gui.set_parent(self.ss_panel, self.ss_overlay)
+    setup_centered_overlay(self.ss_overlay, self.ss_panel, left_offset)
+
+    self.ss_buttons = {}
+
+    for i, s in ipairs(SHAPE_ORDER) do
+        local angle = math.pi / 2 - ((i - 1) * 2 * math.pi / 5)
+        local px = math.cos(angle) * SS_RADIUS
+        local py = math.sin(angle) * SS_RADIUS
+        local btn_pos = vmath.vector3(px, py, 0)
+
+        -- Default Fallback: Maroon Color Rect
+        local b_bg = box(btn_pos, vmath.vector3(SS_BTN_SIZE, SS_BTN_SIZE, 0), vmath.vector4(0.4, 0.0, 0.0, 1.0), gui.PIVOT_CENTER)
+        gui.set_parent(b_bg, self.ss_panel)
+
+        local b_txt = label(vmath.vector3(0, 0, 0), s, 26, C_WHITE, gui.PIVOT_CENTER)
+        gui.set_parent(b_txt, b_bg)
+
+        -- Graceful Texture Injection
+        local ok, err = pcall(function()
+            gui.set_texture(b_bg, "main")
+            gui.play_flipbook(b_bg, hash(SHAPE_IMG[s]))
+            gui.set_text(b_txt, "")
+            gui.set_color(b_bg, vmath.vector4(1.0, 1.0, 1.0, 1.0))
+        end)
+
+        if not ok then
+            print("ERROR Loading Shape [" .. SHAPE_IMG[s] .. "] from main.atlas! Error: " .. tostring(err))
+        end
+
+        self.ss_buttons[s] = {
+            bg = b_bg,
+            txt = b_txt,
+            start_pos = btn_pos
+        }
+    end
+
+    self.ss_locked = false
+    gui.set_enabled(self.ss_overlay, false)
+end
+
+local function build_gameover(self)
+    self.go_overlay = box(vmath.vector3(640, 360, 0), vmath.vector3(2560, 1440, 0), vmath.vector4(0, 0, 0, 0.66))
+    local panel = box(vmath.vector3(0, 0, 0), vmath.vector3(500, 300, 0), C_PANEL)
+    gui.set_parent(panel, self.go_overlay)
+
+    setup_centered_overlay(self.go_overlay, panel)
+
+    self.go_title = label(vmath.vector3(0, 80, 0), "", 44, C_WIN, gui.PIVOT_CENTER)
+    local score_lbl = label(vmath.vector3(0, 10, 0), "FINAL SCORES", 20, C_SCORE_LBL, gui.PIVOT_CENTER)
+    self.go_score = label(vmath.vector3(0, -30, 0), "", 32, C_WHITE, gui.PIVOT_CENTER)
+
+    gui.set_parent(self.go_title, panel)
+    gui.set_parent(score_lbl, panel)
+    gui.set_parent(self.go_score, panel)
+
+    self.go_again = button(vmath.vector3(-90, -100, 0), vmath.vector3(160, 50, 0), "PLAY AGAIN", C_PANEL_BORDER, gui.PIVOT_CENTER)
+    self.go_exit  = button(vmath.vector3(90, -100, 0), vmath.vector3(160, 50, 0), "EXIT LOBBY", C_PANEL_BORDER, gui.PIVOT_CENTER)
+    gui.set_parent(self.go_again.bg, panel)
+    gui.set_parent(self.go_exit.bg, panel)
+    gui.set_enabled(self.go_overlay, false)
+end
+
+function init(self)
+    msg.post(".", "acquire_input_focus")
+    gui.set_render_order(15)
+    build_history(self)
+    build_badges(self)
+    build_skip(self)
+    build_exit(self)
+    build_shape_select(self)
+    build_gameover(self)
+end
+
+local function set_exit_overlay(self, state)
+    gui.set_enabled(self.exit_overlay, state)
+end
+
+function on_message(self, message_id, message)
+    if message_id == hash("history") then
+        table.insert(self.hist_buf, 1, message.text)
+        refresh_history(self)
+
+    elseif message_id == hash("turn") then
+        gui.cancel_animation(self.turn_bg, "color.w")
+        if message.who == "player" then
+            gui.set_text(self.turn_txt, "YOUR TURN")
+            gui.set_color(self.turn_txt, C_WHITE)
+            gui.set_color(self.turn_bg, C_TURN_P_BG)
+            gui.animate(self.turn_bg, "color.w", 0.4, gui.EASING_INOUTSINE, 0.6, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
+        else
+            gui.set_text(self.turn_txt, "AI'S TURN")
+            gui.set_color(self.turn_txt, C_TURN_AI_TEXT)
+            gui.set_color(self.turn_bg, C_TURN_AI_BG)
+        end
+
+    elseif message_id == hash("shape_badge") then
+        local s = message.shape or ""
+        if s == "" then
+            gui.set_enabled(self.shape_box, false)
+        else
+            gui.set_enabled(self.shape_box, true)
+            gui.set_text(self.shape_txt, "Need: " .. (SHAPE_WORD[s] or s))
+        end
+
+    elseif message_id == hash("skip") then
+        if message.show and not gui.is_enabled(self.skip) then
+            gui.set_enabled(self.skip, true)
+            gui.animate(self.skip, "scale", vmath.vector3(1.03, 1.03, 1.0), gui.EASING_INOUTSINE, 0.4, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
+            gui.animate(self.skip, "color.w", 0.85, gui.EASING_INOUTSINE, 0.4, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
+        elseif not message.show then
+            gui.set_enabled(self.skip, false)
+            gui.cancel_animation(self.skip, "scale")
+            gui.cancel_animation(self.skip, "color.w")
+        end
+
+    -- ==========================================
+    -- SHAPE SELECTOR ANIMATION LOGIC
+    -- ==========================================
+    elseif message_id == hash("shape_select") then
+        if message.mode == "open" then
+            gui.cancel_animation(self.ss_panel, "scale")
+            gui.cancel_animation(self.ss_panel, "color.w")
+
+            -- Restore dark background dim
+            gui.set_color(self.ss_overlay, vmath.vector4(0, 0, 0, 0.66))
+
+            self.ss_locked = false
+            gui.set_enabled(self.ss_overlay, true)
+
+            for s, btn in pairs(self.ss_buttons) do
+                gui.cancel_animation(btn.bg, "position")
+                gui.cancel_animation(btn.bg, "scale")
+                gui.cancel_animation(btn.bg, "color.w")
+                gui.cancel_animation(btn.txt, "color.w")
+
+                gui.set_position(btn.bg, btn.start_pos)
+                gui.set_scale(btn.bg, vmath.vector3(1.0, 1.0, 1.0))
+                local c = gui.get_color(btn.bg); c.w = 1.0; gui.set_color(btn.bg, c)
+                local tc = gui.get_color(btn.txt); tc.w = 1.0; gui.set_color(btn.txt, tc)
+            end
+
+            gui.set_scale(self.ss_panel, vmath.vector3(0.8, 0.8, 1.0))
+            local c = gui.get_color(self.ss_panel); c.w = 0.0; gui.set_color(self.ss_panel, c)
+
+            gui.animate(self.ss_panel, "scale", vmath.vector3(1.0, 1.0, 1.0), gui.EASING_OUTBACK, 0.2)
+            gui.animate(self.ss_panel, "color.w", 1.0, gui.EASING_OUTSINE, 0.2)
+
+        elseif message.mode == "preview" then
+            -- CRITICAL: cancel any in-flight close animation
+            gui.cancel_animation(self.ss_panel, "scale")
+            gui.cancel_animation(self.ss_panel, "color.w")
+
+            self.ss_locked = true
+            gui.set_enabled(self.ss_overlay, true)
+
+            -- No dim, so the player can keep seeing the board behind the preview.
+            gui.set_color(self.ss_overlay, vmath.vector4(0, 0, 0, 0))
+
+            gui.set_scale(self.ss_panel, vmath.vector3(1.0, 1.0, 1.0))
+            local c = gui.get_color(self.ss_panel); c.w = 1.0; gui.set_color(self.ss_panel, c)
+
+            for s, btn in pairs(self.ss_buttons) do
+                gui.cancel_animation(btn.bg, "position")
+                gui.cancel_animation(btn.bg, "scale")
+                gui.cancel_animation(btn.bg, "color.w")
+                gui.cancel_animation(btn.txt, "color.w")
+
+                if s == message.shape then
+                    gui.set_position(btn.bg, vmath.vector3(0, 0, 0))
+                    gui.set_scale(btn.bg, vmath.vector3(1.5, 1.5, 1.0))
+                    local bc = gui.get_color(btn.bg); bc.w = 1.0; gui.set_color(btn.bg, bc)
+                    local tc = gui.get_color(btn.txt); tc.w = 1.0; gui.set_color(btn.txt, tc)
+                else
+                    gui.set_position(btn.bg, btn.start_pos)
+                    gui.set_scale(btn.bg, vmath.vector3(0.5, 0.5, 1.0))
+                    local bc = gui.get_color(btn.bg); bc.w = 0.0; gui.set_color(btn.bg, bc)
+                    local tc = gui.get_color(btn.txt); tc.w = 0.0; gui.set_color(btn.txt, tc)
+                end
+            end
+
+        elseif message.mode == "close" then
+            if gui.is_enabled(self.ss_overlay) then
+                self.ss_locked = true
+                gui.animate(self.ss_panel, "scale", vmath.vector3(0.8, 0.8, 1.0), gui.EASING_OUTSINE, 0.2)
+                gui.animate(self.ss_panel, "color.w", 0.0, gui.EASING_OUTSINE, 0.2, 0, function()
+                    gui.set_enabled(self.ss_overlay, false)
+                end)
+            end
+        end
+
+    elseif message_id == hash("game_over") then
+        gui.set_enabled(self.go_overlay, true)
+        if message.won then
+            gui.set_text(self.go_title, "YOU WIN!")
+            gui.set_color(self.go_title, C_WIN)
+        else
+            gui.set_text(self.go_title, "AI WINS!")
+            gui.set_color(self.go_title, C_LOSE)
+        end
+        gui.set_text(self.go_score, string.format("YOU: %d   |   AI: %d", message.player_score or 0, message.ai_score or 0))
+
+    elseif message_id == hash("reset_hud") then
+        self.hist_buf = {}
+        refresh_history(self)
+        gui.set_enabled(self.shape_box, false)
+        gui.set_enabled(self.skip, false)
+        gui.set_enabled(self.ss_overlay, false)
+        gui.set_enabled(self.go_overlay, false)
+        set_exit_overlay(self, false)
+    end
+end
+
+local function hit(node, action)
+    return gui.is_enabled(node) and gui.pick_node(node, action.x, action.y)
+end
+
+function on_input(self, action_id, action)
+    if action_id ~= hash("touch") or not action.pressed then return end
+
+    if gui.is_enabled(self.go_overlay) then
+        if hit(self.go_again.bg, action) then
+            gui.set_enabled(self.go_overlay, false)
+            msg.post(GAME, "replay")
+            return true
+        elseif hit(self.go_exit.bg, action) then
+            gui.set_enabled(self.go_overlay, false)
+            msg.post(GAME, "exit_to_lobby")
+            return true
+        end
+        return true
+    end
+
+    if gui.is_enabled(self.ss_overlay) and not self.ss_locked then
+        for s, btn in pairs(self.ss_buttons) do
+            if hit(btn.bg, action) then
+                self.ss_locked = true
+
+                gui.animate(self.ss_overlay, "color.w", 0.0, gui.EASING_OUTSINE, 0.3)
+
+                for os, obtn in pairs(self.ss_buttons) do
+                    if os == s then
+                        gui.animate(obtn.bg, "position", vmath.vector3(0, 0, 0), gui.EASING_OUTCUBIC, 0.3)
+                        gui.animate(obtn.bg, "scale", vmath.vector3(1.5, 1.5, 1.0), gui.EASING_OUTBACK, 0.3)
+                    else
+                        gui.animate(obtn.bg, "scale", vmath.vector3(0.5, 0.5, 1.0), gui.EASING_OUTSINE, 0.2)
+                        gui.animate(obtn.bg, "color.w", 0.0, gui.EASING_OUTSINE, 0.2)
+                        gui.animate(obtn.txt, "color.w", 0.0, gui.EASING_OUTSINE, 0.2)
+                    end
+                end
+
+                timer.delay(0.3, false, function()
+                    msg.post(GAME, "shape_selected", { shape = s })
+                end)
+                return true
+            end
+        end
+        return true
+    end
+
+    if gui.is_enabled(self.exit_overlay) then
+        if hit(self.exit_yes, action) then
+            set_exit_overlay(self, false)
+            msg.post(GAME, "exit_to_lobby")
+            return true
+        elseif hit(self.exit_no, action) then
+            set_exit_overlay(self, false)
+            return true
+        end
+        return true
+    end
+
+    if hit(self.exit.bg, action) then
+        set_exit_overlay(self, true)
+        return true
+    end
+
+    if gui.is_enabled(self.skip) and hit(self.skip, action) then
+        msg.post(GAME, "skip_pressed")
+        return true
+    end
+
+    return false
+end

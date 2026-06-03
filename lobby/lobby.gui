@@ -1,0 +1,8 @@
+script: "/lobby/lobby.gui_script"
+fonts {
+  name: "default"
+  font: "/assets/whot.font"
+}
+material: "/builtins/materials/gui.material"
+adjust_reference: ADJUST_REFERENCE_PARENT
+max_nodes: 128
